@@ -90,11 +90,27 @@ Run the supplied original schema and update script in Supabase. The API expects:
 
 A seller dashboard requires a seller profile linked to a shop. The seller inventory form expects an existing `car_part.id` UUID.
 
-## Deploy
+## Deploy to Vercel as multiple services
 
-- **Vercel:** deploy the `client` directory. Build command: `npm run build`; output directory: `dist`; environment variable: `VITE_API_URL` pointing to your deployed API.
-- **Render:** deploy the `server` directory as a Node web service. Build command: `npm install && npm run build`; start command: `npm start`. Configure `DATABASE_URL`, `JWT_SECRET`, `FRONTEND_URL`, and `PORT` in the host dashboard.
-- Keep all `.env` files out of GitHub. Never expose database credentials or JWT secrets in frontend variables.
+The repository includes a root `vercel.json` that deploys both applications in one Vercel project and one domain:
+
+- **`client` service:** Vite frontend, public at `/` and all non-API paths.
+- **`server` service:** Express API, public at `/api/*`, with `server/src/app.ts` as its serverless entrypoint.
+- **Bindings:** none are required. The browser calls the API through same-origin `/api/*` URLs, and the API connects directly to Supabase.
+
+In Vercel Project Settings, set the **Framework Preset** to **Services**. Keep the project connected to the repository root (the directory containing `vercel.json`); do not set the project root to `client` or `server`.
+
+Add these environment variables in the Vercel project settings for the server service/runtime:
+
+- `DATABASE_URL` — Supabase PostgreSQL connection string
+- `JWT_SECRET` — random secret with at least 32 characters
+- `FRONTEND_URL` — optional; only needed if you intentionally allow cross-origin browser requests
+
+The frontend uses relative `/api/*` URLs in production, so it does not need `VITE_API_URL`. For local development, `client/.env.example` points to `http://localhost:5000`.
+
+For local development, run the Express API with `cd server && npm install && npm run dev`, and the frontend with `cd client && npm install && npm run dev`. The Vercel Services local workflow can also be run with `vercel dev` from the repository root.
+
+Keep all `.env` files out of GitHub. Never expose database credentials or JWT secrets in frontend variables.
 
 ## Security and scope notes
 
