@@ -1,49 +1,107 @@
-# Car Parts App
+# Redline Parts — Car Parts Marketplace
 
-Backend starter for the Car Parts marketplace.
+Full-stack marketplace starter for customers and auto-parts sellers.
 
-## Stack
+## Project structure
 
-- Node.js, Express, TypeScript
-- Supabase PostgreSQL through `pg`
-- Custom registration and login with Argon2 password hashing
-- JWT access tokens with `jose`
-- Zod input validation
+- `client/` — React + Vite responsive frontend
+- `server/` — Express + TypeScript REST API
+- Supabase PostgreSQL — existing project database
 
-## Backend setup
+## Frontend pages
 
-1. Open the `server` folder.
-2. Install dependencies: `npm install`
-3. Copy `.env.example` to `.env`.
-4. Set `DATABASE_URL`, `JWT_SECRET`, and `FRONTEND_URL` in `.env`.
-5. Start development mode: `npm run dev`
+1. Home
+2. Search Results
+3. Price Comparison
+4. Shop Details and contact
+5. Login / Register
+6. Seller Dashboard
+7. Customer Service information
 
-The API listens on port 5000 by default.
+## Run locally
 
-## Initial routes
+Requirements: Node.js 20+ and your Supabase PostgreSQL database.
 
-- `GET /api/health`
-- `POST /api/auth/register`
-- `POST /api/auth/login`
-- `GET /api/auth/me`
+### Backend
 
-Registration currently supports `customer` and `seller`. Customer-service accounts must be provisioned through a trusted administrative process, not public registration.
+```bash
+cd server
+npm install
+cp .env.example .env
+```
 
-## Database expectations
+Set these values in `server/.env`:
 
-This backend expects the existing Supabase tables:
+- `DATABASE_URL` — Supabase PostgreSQL connection string
+- `JWT_SECRET` — random secret with at least 32 characters
+- `FRONTEND_URL=http://localhost:5173`
+- `PORT=5000`
 
-- `users` with `id`, `email`, `password_hash`, `role`, `created_at`
-- `customer` with `user_id`, `full_name`, `email`, `phone`
-- `seller` with `user_id`, `full_name`, `email`, `phone`
+Then run:
 
-Run the previously prepared SQL update script in Supabase before testing registration.
+```bash
+npm run dev
+```
 
-## Security notes
+Health check: http://localhost:5000/api/health
 
-- Never commit `.env` or real credentials.
-- Only Argon2 password hashes are stored.
-- Password hashes are never returned by the API.
-- JWT access tokens expire after 15 minutes.
-- Keep the database connection string and JWT secret on the backend only.
-- Configure `FRONTEND_URL` to the exact production frontend origin when deploying.
+### Frontend
+
+In another terminal:
+
+```bash
+cd client
+npm install
+cp .env.example .env
+npm run dev
+```
+
+Open http://localhost:5173. Set `VITE_API_URL=http://localhost:5000` in `client/.env`.
+
+## API routes
+
+| Method | Route | Description |
+|---|---|---|
+| GET | `/api/health` | API health |
+| POST | `/api/auth/register` | Register customer or seller |
+| POST | `/api/auth/login` | Login and receive JWT |
+| GET | `/api/auth/me` | Current account |
+| GET | `/api/parts?q=` | Search car parts |
+| GET | `/api/parts/:id` | Part details |
+| GET | `/api/parts/:id/offers` | Compare shop prices |
+| GET | `/api/shops/nearby?lat=&lng=&radiusKm=` | Nearby shops |
+| GET | `/api/shops/:id` | Shop details |
+| GET | `/api/inventory/shop/:shopId` | Public shop inventory |
+| GET | `/api/seller/dashboard` | Seller's shop and inventory |
+| POST | `/api/inventory` | Seller updates own shop inventory |
+| GET | `/api/users/me/profile` | Current user profile |
+| PATCH | `/api/users/me/profile` | Update current profile |
+
+Authenticated routes require `Authorization: Bearer <token>`.
+
+## Database prerequisites
+
+Run the supplied original schema and update script in Supabase. The API expects:
+
+- `users` with `id,email,password_hash,role,created_at`
+- `customer.user_id` and `seller.user_id` foreign keys to `users.id`
+- `shop.phone`
+- Existing `shop`, `car_part`, and `shop_inventory` tables
+
+A seller dashboard requires a seller profile linked to a shop. The seller inventory form expects an existing `car_part.id` UUID.
+
+## Deploy
+
+- **Vercel:** deploy the `client` directory. Build command: `npm run build`; output directory: `dist`; environment variable: `VITE_API_URL` pointing to your deployed API.
+- **Render:** deploy the `server` directory as a Node web service. Build command: `npm install && npm run build`; start command: `npm start`. Configure `DATABASE_URL`, `JWT_SECRET`, `FRONTEND_URL`, and `PORT` in the host dashboard.
+- Keep all `.env` files out of GitHub. Never expose database credentials or JWT secrets in frontend variables.
+
+## Security and scope notes
+
+- Passwords are stored as Argon2id hashes, never plain text.
+- Public registration only allows customer and seller roles; customer-service accounts must be provisioned by an administrator.
+- JWT access tokens expire after 15 minutes. This starter stores the token in sessionStorage for simplicity; for production, use secure HttpOnly cookies and a refresh-token/session design.
+- SQL calls are parameterized and inputs are validated with Zod.
+- Nearby-shop distance uses a Haversine SQL calculation.
+- Customer Service is currently an informational page. A ticket submission API requires a support-ticket table, which is not in the supplied schema.
+- The API has not been tested against your live Supabase instance because database credentials are not included in this repository.
