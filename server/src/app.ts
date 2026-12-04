@@ -1,9 +1,31 @@
 import express from "express";
 import cors from "cors";
-import { default as helmet } from "helmet";
-import { rateLimit } from "express-rate-limit";
+import { createRequire } from "node:module";
 import authRoutes from "./routes/auth.routes.js";
 import marketRoutes from "./routes/market.routes.js";
+
+const require = createRequire(import.meta.url);
+
+type MiddlewareFactory = (options?: any) => express.RequestHandler;
+
+function loadMiddlewareFactory(moduleValue: unknown, exportName?: string): MiddlewareFactory {
+  if (typeof moduleValue === "function") {
+    return moduleValue as MiddlewareFactory;
+  }
+
+  if (moduleValue && typeof moduleValue === "object") {
+    const exports = moduleValue as Record<string, unknown>;
+    const candidate = (exportName ? exports[exportName] : undefined) ?? exports.default;
+    if (typeof candidate === "function") {
+      return candidate as MiddlewareFactory;
+    }
+  }
+
+  throw new TypeError("Could not load middleware factory.");
+}
+
+const helmet = loadMiddlewareFactory(require("helmet"));
+const rateLimit = loadMiddlewareFactory(require("express-rate-limit"), "rateLimit");
 
 const app = express();
 app.disable("x-powered-by");
