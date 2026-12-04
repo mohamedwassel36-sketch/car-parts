@@ -94,8 +94,8 @@ A seller dashboard requires a seller profile linked to a shop. The seller invent
 
 The repository includes a root `vercel.json` that deploys both applications in one Vercel project and one domain:
 
-- **`client` service:** Vite frontend, public at `/` and all non-API paths.
-- **`server` service:** Express API, public at `/api/*`, with `server/src/app.ts` as its serverless entrypoint.
+- **`client` service:** Vite frontend, public at `/` and all non-API paths. A service-scoped fallback serves `index.html` for React Router routes.
+- **`server` service:** Express API, public at `/api/*`, with `server/src/app.ts` as its serverless entrypoint. Database pool creation is deferred until a database route is called, so `/api/health` can respond even if the database environment variable is missing.
 - **Bindings:** none are required. The browser calls the API through same-origin `/api/*` URLs, and the API connects directly to Supabase.
 
 In Vercel Project Settings, set the **Framework Preset** to **Services**. Keep the project connected to the repository root (the directory containing `vercel.json`); do not set the project root to `client` or `server`.
@@ -114,7 +114,7 @@ Keep all `.env` files out of GitHub. Never expose database credentials or JWT se
 
 ## Security and scope notes
 
-- Passwords are stored as Argon2id hashes, never plain text.
+- Passwords are stored as salted scrypt hashes using Node.js built-in crypto, never plain text.
 - Public registration only allows customer and seller roles; customer-service accounts must be provisioned by an administrator.
 - JWT access tokens expire after 15 minutes. This starter stores the token in sessionStorage for simplicity; for production, use secure HttpOnly cookies and a refresh-token/session design.
 - SQL calls are parameterized and inputs are validated with Zod.
