@@ -21,6 +21,15 @@ async function hashPassword(password: string): Promise<string> {
 
 async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
   const [scheme, saltText, keyText] = storedHash.split(":");
+  if (storedHash.startsWith("$argon2")) {
+    try {
+      const argon2 = await import("argon2");
+      return await argon2.default.verify(storedHash, password);
+    } catch (error) {
+      console.error("Legacy Argon2 verification is unavailable:", error);
+      return false;
+    }
+  }
   if (scheme !== "scrypt" || !saltText || !keyText) return false;
 
   const salt = Buffer.from(saltText, "base64url");
