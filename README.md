@@ -106,7 +106,7 @@ Add these environment variables in the Vercel project settings for the server se
 - `JWT_SECRET` — random secret with at least 32 characters
 - `FRONTEND_URL` — optional; only needed if you intentionally allow cross-origin browser requests
 
-The frontend uses relative `/api/*` URLs in production, so it does not need `VITE_API_URL`. For local development, `client/.env.example` points to `http://localhost:5000`.
+The frontend uses relative `/api/*` URLs in production, so it does not need `VITE_API_URL`. Remove any old `VITE_API_URL` value from Vercel project environment variables so it cannot override the same-origin routing. For local development, `client/.env.example` points to `http://localhost:5000`.
 
 For local development, run the Express API with `cd server && npm install && npm run dev`, and the frontend with `cd client && npm install && npm run dev`. The Vercel Services local workflow can also be run with `vercel dev` from the repository root.
 
