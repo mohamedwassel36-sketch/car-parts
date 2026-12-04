@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
-import argon2 from "argon2";
+import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 import { SignJWT } from "jose";
 import { pool } from "../config/database.js";
 import {
@@ -10,6 +11,23 @@ import {
 } from "../middleware/auth.js";
 
 const router = Router();
+const scrypt = promisify(scryptCallback);
+
+async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const derivedKey = await scrypt(password, salt, 64) as Buffer;
+  return `scrypt:${salt.toString("base64url")}:${derivedKey.toString("base64url")}`;
+}
+
+async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
+  const [scheme, saltText, keyText] = storedHash.split(":");
+  if (scheme !== "scrypt" || !saltText || !keyText) return false;
+
+  const salt = Buffer.from(saltText, "base64url");
+  const expected = Buffer.from(keyText, "base64url");
+  const actual = await scrypt(password, salt, expected.length) as Buffer;
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
 
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
@@ -61,9 +79,7 @@ router.post("/register", async (req: Request, res: Response): Promise<void> => {
     await client.query("BEGIN");
     transactionStarted = true;
 
-    const passwordHash = await argon2.hash(password, {
-      type: argon2.argon2id
-    });
+    const passwordHash = await hashPassword(password);
 
     const userResult = await client.query<{
       id: string;
@@ -156,9 +172,9 @@ router.post("/login", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const passwordMatches = await argon2.verify(
-      user.password_hash,
-      validation.data.password
+    const passwordMatches = await verifyPassword(
+      validation.data.password,
+      user.password_hash
     );
 
     if (!passwordMatches) {
