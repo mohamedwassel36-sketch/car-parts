@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
+import type { PoolClient } from "pg";
 import { SignJWT } from "jose";
 import { pool } from "../config/database.js";
 import {
@@ -81,10 +82,11 @@ router.post("/register", async (req: Request, res: Response): Promise<void> => {
 
   const { fullName, email, password, phone, role } = validation.data;
   const normalizedEmail = email.toLowerCase();
-  const client = await pool.connect();
+  let client: PoolClient | undefined;
   let transactionStarted = false;
 
   try {
+    client = await pool.connect();
     await client.query("BEGIN");
     transactionStarted = true;
 
@@ -133,7 +135,7 @@ router.post("/register", async (req: Request, res: Response): Promise<void> => {
       }
     });
   } catch (error: unknown) {
-    if (transactionStarted) {
+    if (transactionStarted && client) {
       await client.query("ROLLBACK").catch(() => undefined);
     }
 
@@ -146,7 +148,7 @@ router.post("/register", async (req: Request, res: Response): Promise<void> => {
     console.error("Registration error:", error);
     res.status(500).json({ message: "Could not create your account." });
   } finally {
-    client.release();
+    client?.release();
   }
 });
 
