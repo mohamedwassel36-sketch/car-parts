@@ -114,7 +114,7 @@ Keep all `.env` files out of GitHub. Never expose database credentials or JWT se
 
 ## Security and scope notes
 
-- Passwords are stored as salted scrypt hashes using Node.js built-in crypto, never plain text.
+- New passwords are stored as salted scrypt hashes using Node.js built-in crypto, never plain text. Existing Argon2 hashes remain supported through lazy legacy verification.
 - Public registration only allows customer and seller roles; customer-service accounts must be provisioned by an administrator.
 - JWT access tokens expire after 15 minutes. This starter stores the token in sessionStorage for simplicity; for production, use secure HttpOnly cookies and a refresh-token/session design.
 - SQL calls are parameterized and inputs are validated with Zod.
