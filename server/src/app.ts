@@ -23,13 +23,23 @@ const authLimiter = rateLimit({
   message: { message: "Too many attempts. Please try again later." }
 });
 
-// Liveness: confirms that the API function is responding.
-app.get("/api/health", (_req, res) => {
-  res.status(200).json({ status: "ok", message: "Car Parts API is running." });
+// Support both the public /api prefix and a service mounted with the prefix
+// removed. Vercel Services normally preserves the original path; the aliases
+// also make health checks work if a service-level path transform is added.
+const healthPaths = ["/api/health", "/health"];
+const databaseHealthPaths = ["/api/health/db", "/health/db"];
+
+// Liveness: confirms that the API function is responding without touching DB.
+app.get(healthPaths, (_req, res) => {
+  res.status(200).json({
+    status: "ok",
+    message: "Car Parts API is running.",
+    routes: ["/api/health", "/api/health/db", "/api/auth", "/api/parts"]
+  });
 });
 
 // Readiness: confirms that the configured PostgreSQL database is reachable.
-app.get("/api/health/db", async (_req, res) => {
+app.get(databaseHealthPaths, async (_req, res) => {
   try {
     await pool.query("SELECT 1");
     res.status(200).json({ status: "ok", database: "connected" });
@@ -42,7 +52,8 @@ app.get("/api/health/db", async (_req, res) => {
     res.status(503).json({
       status: "error",
       database: "unavailable",
-      message: "The API is running, but it cannot connect to PostgreSQL. Check DATABASE_URL in the deployment environment."
+      code: dbError.code || "DATABASE_CONNECTION_ERROR",
+      message: "The API route is working, but PostgreSQL is unavailable. Check DATABASE_URL in the Vercel server service environment variables."
     });
   }
 });
@@ -50,8 +61,10 @@ app.get("/api/health/db", async (_req, res) => {
 app.use("/api/auth", authLimiter, authRoutes);
 app.use("/api", marketRoutes);
 
+// When Vercel mounts the backend without the /api prefix, route aliases
+// above handle health checks; all other API routes remain under /api.
 app.use((_req, res) => {
-  res.status(404).json({ message: "Route not found." });
+  res.status(404).json({ message: "API route not found. Check the requested /api path." });
 });
 
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
