@@ -94,9 +94,11 @@ A seller dashboard requires a seller profile linked to a shop. The seller invent
 
 The repository includes a root `vercel.json` that deploys both applications in one Vercel project and one domain:
 
-- **`client` service:** Vite frontend, public at `/` and all non-API paths. A service-scoped fallback serves `index.html` for React Router routes.
-- **`server` service:** Express API, public at `/api/*`, with `server/src/app.ts` as its serverless entrypoint. Database pool creation is deferred until a database route is called, so `/api/health` can respond even if the database environment variable is missing.
+- **`client` service:** Vite frontend, public at `/` and all non-API paths.
+- **`server` service:** Express API, public at `/api/*`, with `server/src/app.ts` as its serverless entrypoint.
 - **Bindings:** none are required. The browser calls the API through same-origin `/api/*` URLs, and the API connects directly to Supabase.
+
+The API health route `/api/health` does not query the database, so it can verify that the Express function starts even before database credentials are added.
 
 In Vercel Project Settings, set the **Framework Preset** to **Services**. Keep the project connected to the repository root (the directory containing `vercel.json`); do not set the project root to `client` or `server`.
 
