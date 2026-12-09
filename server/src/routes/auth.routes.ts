@@ -69,6 +69,45 @@ async function createToken(user: AuthUser): Promise<string> {
     .sign(getJwtSecret());
 }
 
+function respondToRegistrationError(error: unknown, res: Response): void {
+  const dbError = error as { code?: string; message?: string };
+  console.error("Registration error:", {
+    code: dbError.code,
+    message: dbError.message,
+    error
+  });
+
+  if (dbError.code === "23505") {
+    res.status(409).json({ message: "This email is already registered." });
+    return;
+  }
+
+  if (dbError.code === "42P01" || dbError.code === "42703") {
+    res.status(503).json({
+      message: "The registration tables or columns are missing. Run server/sql/registration_schema.sql in Supabase SQL Editor, then try again."
+    });
+    return;
+  }
+
+  if (["28P01", "3D000", "08000", "08003", "08006", "57P03"].includes(dbError.code || "")) {
+    res.status(503).json({
+      message: "The API cannot connect to the database. Check DATABASE_URL in Vercel and confirm that the Supabase database is active."
+    });
+    return;
+  }
+
+  if (dbError.code === "23503" || dbError.code === "23502" || dbError.code === "22P02") {
+    res.status(400).json({
+      message: "The database schema does not match the registration data. Check the customer and seller table columns and foreign keys."
+    });
+    return;
+  }
+
+  res.status(500).json({
+    message: "Account creation failed. Open /api/health/db and check the Vercel function logs for the database error."
+  });
+}
+
 // POST /api/auth/register
 router.post("/register", async (req: Request, res: Response): Promise<void> => {
   const validation = registerSchema.safeParse(req.body);
@@ -91,7 +130,6 @@ router.post("/register", async (req: Request, res: Response): Promise<void> => {
     transactionStarted = true;
 
     const passwordHash = await hashPassword(password);
-
     const userResult = await client.query<{
       id: string;
       email: string;
@@ -105,7 +143,6 @@ router.post("/register", async (req: Request, res: Response): Promise<void> => {
     );
 
     const user = userResult.rows[0];
-
     if (role === "customer") {
       await client.query(
         `INSERT INTO customer (user_id, full_name, email, phone)
@@ -127,34 +164,13 @@ router.post("/register", async (req: Request, res: Response): Promise<void> => {
     res.status(201).json({
       message: "Account created successfully.",
       token,
-      user: {
-        id: user.id,
-        email: user.email,
-        role: user.role,
-        createdAt: user.created_at
-      }
+      user: { id: user.id, email: user.email, role: user.role, createdAt: user.created_at }
     });
   } catch (error: unknown) {
     if (transactionStarted && client) {
       await client.query("ROLLBACK").catch(() => undefined);
     }
-
-    const dbError = error as { code?: string; message?: string };
-    if (dbError.code === "23505") {
-      res.status(409).json({ message: "This email is already registered." });
-      return;
-    }
-
-    if (dbError.code === "42P01" || dbError.code === "42703") {
-      console.error("Registration database schema is incomplete:", error);
-      res.status(503).json({
-        message: "The registration database is not configured yet. Run server/sql/registration_schema.sql in your Supabase SQL Editor, then try again."
-      });
-      return;
-    }
-
-    console.error("Registration error:", error);
-    res.status(500).json({ message: "Could not create your account. Check the server logs for the database error." });
+    respondToRegistrationError(error, res);
   } finally {
     client?.release();
   }
@@ -191,11 +207,7 @@ router.post("/login", async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const passwordMatches = await verifyPassword(
-      validation.data.password,
-      user.password_hash
-    );
-
+    const passwordMatches = await verifyPassword(validation.data.password, user.password_hash);
     if (!passwordMatches) {
       res.status(401).json({ message: "Incorrect email or password." });
       return;
@@ -205,11 +217,7 @@ router.post("/login", async (req: Request, res: Response): Promise<void> => {
     res.json({
       message: "Login successful.",
       token,
-      user: {
-        id: user.id,
-        email: user.email,
-        role: user.role
-      }
+      user: { id: user.id, email: user.email, role: user.role }
     });
   } catch (error) {
     console.error("Login error:", error);
@@ -218,42 +226,33 @@ router.post("/login", async (req: Request, res: Response): Promise<void> => {
 });
 
 // GET /api/auth/me
-router.get(
-  "/me",
-  authenticateToken,
-  async (req: Request, res: Response): Promise<void> => {
-    try {
-      const result = await pool.query<{
-        id: string;
-        email: string;
-        role: UserRole;
-        created_at: string;
-      }>(
-        `SELECT id, email, role, created_at
-         FROM users
-         WHERE id = $1`,
-        [req.authUser!.id]
-      );
+router.get("/me", authenticateToken, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const result = await pool.query<{
+      id: string;
+      email: string;
+      role: UserRole;
+      created_at: string;
+    }>(
+      `SELECT id, email, role, created_at
+       FROM users
+       WHERE id = $1`,
+      [req.authUser!.id]
+    );
 
-      const user = result.rows[0];
-      if (!user) {
-        res.status(404).json({ message: "Account not found." });
-        return;
-      }
-
-      res.json({
-        user: {
-          id: user.id,
-          email: user.email,
-          role: user.role,
-          createdAt: user.created_at
-        }
-      });
-    } catch (error) {
-      console.error("Current-user lookup error:", error);
-      res.status(500).json({ message: "Could not retrieve your account." });
+    const user = result.rows[0];
+    if (!user) {
+      res.status(404).json({ message: "Account not found." });
+      return;
     }
+
+    res.json({
+      user: { id: user.id, email: user.email, role: user.role, createdAt: user.created_at }
+    });
+  } catch (error) {
+    console.error("Current-user lookup error:", error);
+    res.status(500).json({ message: "Could not retrieve your account." });
   }
-);
+});
 
 export default router;
