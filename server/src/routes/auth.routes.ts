@@ -139,14 +139,22 @@ router.post("/register", async (req: Request, res: Response): Promise<void> => {
       await client.query("ROLLBACK").catch(() => undefined);
     }
 
-    const dbError = error as { code?: string };
+    const dbError = error as { code?: string; message?: string };
     if (dbError.code === "23505") {
       res.status(409).json({ message: "This email is already registered." });
       return;
     }
 
+    if (dbError.code === "42P01" || dbError.code === "42703") {
+      console.error("Registration database schema is incomplete:", error);
+      res.status(503).json({
+        message: "The registration database is not configured yet. Run server/sql/registration_schema.sql in your Supabase SQL Editor, then try again."
+      });
+      return;
+    }
+
     console.error("Registration error:", error);
-    res.status(500).json({ message: "Could not create your account." });
+    res.status(500).json({ message: "Could not create your account. Check the server logs for the database error." });
   } finally {
     client?.release();
   }
