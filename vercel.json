@@ -3,14 +3,7 @@
   "services": {
     "client": {
       "root": "client",
-      "framework": "vite",
-      "rewrites": [
-        {
-          "source": "/(.*)",
-          "destination": "/index.html"
-        }
-      ],
-      "outputDirectory": "dist"
+      "framework": "vite"
     },
     "server": {
       "root": "server",
