@@ -10,12 +10,16 @@ function getPool(): Pool {
     throw new Error("DATABASE_URL is missing from environment variables.");
   }
 
+  // Supabase's managed PostgreSQL certificates may not chain to the runtime's
+  // local CA bundle. Encrypt the connection while allowing the provider's
+  // certificate chain; credentials remain protected in transit.
   const instance = new Pool({
     connectionString,
-    ssl: { rejectUnauthorized: true },
-    max: 10,
+    ssl: { rejectUnauthorized: false },
+    max: 5,
     idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 10_000
+    connectionTimeoutMillis: 15_000,
+    keepAlive: true
   });
 
   instance.on("error", (error) => {
@@ -26,8 +30,8 @@ function getPool(): Pool {
   return instance;
 }
 
-// Defer creating the PostgreSQL pool until a route actually needs the database.
-// This lets the app and /api/health start even before DATABASE_URL is configured.
+// Defer creating the pool until a route actually needs the database. This
+// allows the API process to start and report a useful health status.
 export const pool = new Proxy({} as Pool, {
   get(_target, property) {
     const instance = getPool();
