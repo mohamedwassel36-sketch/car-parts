@@ -4,11 +4,10 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import authRoutes from "./routes/auth.routes.js";
 import marketRoutes from "./routes/market.routes.js";
+import { pool } from "./config/database.js";
 
 const app = express();
 
-// Vercel runs behind a trusted proxy. This also lets rate limiting use the
-// original client IP rather than treating every request as the same proxy.
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
 
@@ -24,10 +23,28 @@ const authLimiter = rateLimit({
   message: { message: "Too many attempts. Please try again later." }
 });
 
-// Keep health checks independent of Supabase so deployment/runtime health can
-// be verified even when database credentials have not yet been configured.
+// Liveness: confirms that the API function is responding.
 app.get("/api/health", (_req, res) => {
   res.status(200).json({ status: "ok", message: "Car Parts API is running." });
+});
+
+// Readiness: confirms that the configured PostgreSQL database is reachable.
+app.get("/api/health/db", async (_req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    res.status(200).json({ status: "ok", database: "connected" });
+  } catch (error) {
+    const dbError = error as { code?: string; message?: string };
+    console.error("Database health check failed:", {
+      code: dbError.code,
+      message: dbError.message
+    });
+    res.status(503).json({
+      status: "error",
+      database: "unavailable",
+      message: "The API is running, but it cannot connect to PostgreSQL. Check DATABASE_URL in the deployment environment."
+    });
+  }
 });
 
 app.use("/api/auth", authLimiter, authRoutes);
